@@ -400,30 +400,37 @@ function reachableFromOutside(grid, width, height, color) {
  * Find every region enclosed by a colour.
  *
  * For colour C, treat walls and C cells as barriers. A connected component of
- * non-C, non-wall cells that (a) cannot be reached from the map edge and
- * (b) touches at least one C cell is converted. Regions touching the map edge
- * are never enclosed, even when C wraps around them; the outside of the board
- * is open. Pockets sealed only by walls have no colour boundary and stay as-is.
+ * non-wall cells that (a) cannot be reached from the map edge and (b) contains
+ * at least one C cell is a region governed by C. The region includes the C
+ * cells themselves, so its size can resolve nesting: an outer ring always owns
+ * a larger region than any ring it contains, and therefore wins every shared
+ * cell inside it.
+ *
+ * Only non-C cells inside a region are candidates for conversion. Regions
+ * touching the map edge are never enclosed, even when C wraps around them; the
+ * outside of the board is open. Pockets sealed only by walls contain no colour
+ * and stay as-is.
  */
 export function detectEnclosures(grid, width = BOARD_WIDTH, height = BOARD_HEIGHT) {
   const captures = [];
 
   for (const playerId of PLAYER_IDS) {
     const reached = reachableFromOutside(grid, width, height, playerId);
-    const cells = [];
+    const assigned = new Uint8Array(width * height);
 
     for (let start = 0; start < width * height; start += 1) {
       const cell = grid[start];
-      if (cell === playerId || cell === CELL_WALL || reached[start]) continue;
+      if (cell === CELL_WALL || reached[start] || assigned[start]) continue;
 
-      const component = [];
+      const region = [];
       const queue = [start];
-      reached[start] = 1;
-      let touchesColor = false;
+      assigned[start] = 1;
+      let containsColor = false;
 
       for (let head = 0; head < queue.length; head += 1) {
         const index = queue[head];
-        component.push(index);
+        region.push(index);
+        if (grid[index] === playerId) containsColor = true;
         const row = Math.floor(index / width);
         const col = index % width;
         for (const [dr, dc] of NEIGHBOURS) {
@@ -431,26 +438,25 @@ export function detectEnclosures(grid, width = BOARD_WIDTH, height = BOARD_HEIGH
           const nc = col + dc;
           if (!isInside(nr, nc, width, height)) continue;
           const next = indexOf(nr, nc, width);
-          const nextCell = grid[next];
-          if (nextCell === playerId) {
-            touchesColor = true;
-            continue;
-          }
-          if (nextCell === CELL_WALL) continue;
-          if (!reached[next]) {
-            reached[next] = 1;
-            queue.push(next);
-          }
+          if (assigned[next] || reached[next] || grid[next] === CELL_WALL) continue;
+          assigned[next] = 1;
+          queue.push(next);
         }
       }
 
-      if (touchesColor) {
-        cells.push(...component);
-      }
-    }
-
-    if (cells.length > 0) {
-      captures.push({ player: playerId, cells });
+      if (!containsColor) continue;
+      const cells = region.filter(
+        (index) => grid[index] !== playerId && grid[index] !== CELL_WALL,
+      );
+      if (cells.length === 0) continue;
+      cells.sort((a, b) => a - b);
+      captures.push({
+        player: playerId,
+        cells,
+        count: cells.length,
+        region,
+        size: region.length,
+      });
     }
   }
 
@@ -458,30 +464,54 @@ export function detectEnclosures(grid, width = BOARD_WIDTH, height = BOARD_HEIGH
 }
 
 function applyCaptures(state, captures) {
+  // A cell may belong to several colour regions. The larger region wins, so an
+  // outer ring swallows a nested inner ring completely. Equal-sized regions
+  // keep the cell unchanged, preserving symmetry between the two players.
   const claims = new Map();
   for (const capture of captures) {
-    for (const index of capture.cells) {
-      const owners = claims.get(index);
-      if (owners) owners.add(capture.player);
-      else claims.set(index, new Set([capture.player]));
+    for (const index of capture.region) {
+      let owners = claims.get(index);
+      if (!owners) {
+        owners = [];
+        claims.set(index, owners);
+      }
+      owners.push({ player: capture.player, size: capture.size });
     }
   }
 
-  // Both colours may enclose a nested region at the same time (for example an
-  // inner ring inside an outer ring). A cell cannot become both colours, so
-  // contested cells keep their original colour and neither side captures them.
-  const contested = new Set(
-    [...claims].filter(([, owners]) => owners.size > 1).map(([index]) => index),
-  );
-
-  const applied = [];
-  for (const capture of captures) {
-    const cells = capture.cells.filter((index) => !contested.has(index));
-    if (cells.length === 0) continue;
-    for (const index of cells) state.grid[index] = capture.player;
-    applied.push({ ...capture, cells, count: cells.length });
+  const winners = new Map();
+  for (const [index, owners] of claims) {
+    if (state.grid[index] === CELL_WALL) continue;
+    let bestSize = -1;
+    let bestPlayers = new Set();
+    for (const { player, size } of owners) {
+      if (size > bestSize) {
+        bestSize = size;
+        bestPlayers = new Set([player]);
+      } else if (size === bestSize) {
+        bestPlayers.add(player);
+      }
+    }
+    if (bestPlayers.size === 1) {
+      winners.set(index, [...bestPlayers][0]);
+    }
   }
-  return applied;
+
+  const applied = new Map(PLAYER_IDS.map((id) => [id, []]));
+  for (const [index, player] of winners) {
+    if (state.grid[index] === player) continue;
+    state.grid[index] = player;
+    applied.get(player).push(index);
+  }
+
+  const result = [];
+  for (const id of PLAYER_IDS) {
+    const cells = applied.get(id);
+    if (cells.length === 0) continue;
+    cells.sort((a, b) => a - b);
+    result.push({ player: id, cells, count: cells.length });
+  }
+  return result;
 }
 
 export function isBoardFilled(state) {

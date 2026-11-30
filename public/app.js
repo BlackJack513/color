@@ -1555,9 +1555,9 @@ function buildFallbackReplay() {
     matchId: app.matchId,
     protocol: app.matchMeta?.protocol ?? app.health?.protocol ?? "tuse-1.0",
     rulesVersion:
-      app.matchMeta?.rulesVersion ?? app.health?.rulesVersion ?? "1.0",
+      app.matchMeta?.rulesVersion ?? app.health?.rulesVersion ?? "1.1",
     engineVersion:
-      app.matchMeta?.engineVersion ?? app.health?.engineVersion ?? "1.0.0",
+      app.matchMeta?.engineVersion ?? app.health?.engineVersion ?? "1.1.0",
     createdAt: new Date().toISOString(),
     seed: app.seed,
     totalRounds: app.totalRounds,

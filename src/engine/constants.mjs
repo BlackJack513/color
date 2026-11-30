@@ -6,8 +6,8 @@
  */
 
 export const PROTOCOL_VERSION = "tuse-1.0";
-export const RULES_VERSION = "1.0";
-export const ENGINE_VERSION = "1.0.0";
+export const RULES_VERSION = "1.1";
+export const ENGINE_VERSION = "1.1.0";
 
 export const BOARD_WIDTH = 12;
 export const BOARD_HEIGHT = 12;

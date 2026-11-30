@@ -313,10 +313,7 @@ test("walls can help a colour close a pocket", () => {
   assert.deepEqual(captures[0].cells, [idx(5, 5)]);
 });
 
-test("overlapping enclosures leave contested cells unchanged", () => {
-  // Outer A ring (5x5), inner B ring (3x3), one empty cell in the middle.
-  // Both colours enclose the centre. That cell is contested and must not be
-  // painted by either side; A still captures the uncontested B ring.
+function nestedRingEdits(centreValue = CELL_EMPTY) {
   const edits = [];
   for (let r = 3; r <= 7; r += 1) {
     for (let c = 3; c <= 7; c += 1) edits.push([r, c, 0]);
@@ -324,20 +321,55 @@ test("overlapping enclosures leave contested cells unchanged", () => {
   for (let r = 4; r <= 6; r += 1) {
     for (let c = 4; c <= 6; c += 1) edits.push([r, c, 1]);
   }
-  edits.push([5, 5, CELL_EMPTY]);
+  edits.push([5, 5, centreValue]);
+  return edits;
+}
 
-  const game = craftedGame("nested-enclosure", [0, 0], [11, 11], edits);
+test("outer enclosure wins over a nested inner enclosure", () => {
+  // Outer A ring (5x5), inner B ring (3x3), one empty cell in the middle.
+  // The A region is 25 cells, the B region 9 cells, so A owns every shared
+  // cell: the whole B ring and the centre become A.
+  const game = craftedGame("nested-enclosure", [0, 0], [11, 11], nestedRingEdits());
   const result = resolveRound(game, ["WAIT", "WAIT"]);
 
-  assert.equal(result.state.grid[idx(5, 5)], CELL_EMPTY);
+  assert.equal(result.state.grid[idx(5, 5)], 0);
   assert.equal(result.state.grid[idx(4, 4)], 0);
   assert.equal(result.state.grid[idx(6, 6)], 0);
   assert.equal(result.state.grid[idx(0, 0)], 0);
   assert.equal(result.state.grid[idx(11, 11)], 1);
   assert.deepEqual(
     result.captures.map((capture) => [capture.player, capture.count]),
+    [[0, 9]],
+  );
+});
+
+test("an inner centre already owned by the outer colour is not flipped", () => {
+  // Same nested rings, but the centre is already A. The inner B ring still
+  // claims it, yet the much larger outer A region must win and keep it A.
+  const game = craftedGame("nested-enclosure-own", [0, 0], [11, 11], nestedRingEdits(0));
+  const result = resolveRound(game, ["WAIT", "WAIT"]);
+
+  assert.equal(result.state.grid[idx(5, 5)], 0);
+  assert.equal(result.state.grid[idx(4, 4)], 0);
+  assert.equal(result.state.grid[idx(6, 6)], 0);
+  assert.deepEqual(
+    result.captures.map((capture) => [capture.player, capture.count]),
     [[0, 8]],
   );
+});
+
+test("enclosure regions include their own colour cells for priority", () => {
+  const edits = nestedRingEdits();
+  const game = craftedGame("nested-region-size", [0, 0], [11, 11], edits);
+  const captures = detectEnclosures(game.grid, game.width, game.height);
+  const outer = captures.find((capture) => capture.player === 0);
+  const inner = captures.find((capture) => capture.player === 1);
+  assert.ok(outer);
+  assert.ok(inner);
+  assert.equal(outer.size, 25);
+  assert.equal(inner.size, 9);
+  assert.equal(outer.cells.length, 9);
+  assert.deepEqual(inner.cells, [idx(5, 5)]);
 });
 
 test("game finishes after the configured number of rounds and scores are compared", () => {
