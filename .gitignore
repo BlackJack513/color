@@ -13,6 +13,21 @@ replays/
 node_modules/
 competition/results/
 
+# Editor and tooling metadata
+.idea/
+.zhanlu/
+.vscode/
+*.swp
+*.swo
+
+# Local environment and caches
+.env
+.env.*
+!.env.example
+.cache/
+coverage/
+
 # OS metadata
 .DS_Store
 Thumbs.db
+desktop.ini
