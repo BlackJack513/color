@@ -11,6 +11,7 @@
 *.log
 replays/
 node_modules/
+competition/results/
 
 # OS metadata
 .DS_Store

@@ -6,11 +6,14 @@
   "description": "涂色 (Tu Se) — 1v1 AI arena with a sandbox, referee, engine and practice bots",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node tests/run-tests.mjs && node tests/run-integration.mjs",
+    "test": "node tests/run-tests.mjs && node tests/run-integration.mjs && node competition/test-tournament.mjs",
     "test:engine": "node tests/run-tests.mjs",
     "test:integration": "node tests/run-integration.mjs",
     "demo": "node tools/demo.mjs",
-    "make:static": "node tools/make-static-demos.mjs"
+    "make:static": "node tools/make-static-demos.mjs",
+    "tournament": "node competition/run-tournament.mjs",
+    "tournament:dry": "node competition/run-tournament.mjs --dry-run",
+    "test:tournament": "node competition/test-tournament.mjs"
   },
   "engines": {
     "node": ">=20"

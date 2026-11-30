@@ -1,0 +1,21 @@
+{
+  "qualifier": {
+    "targetAppearances": 100,
+    "seed": "tu-se-2026:qualifier"
+  },
+  "final": {
+    "gamesPerPair": 500,
+    "finalists": 10,
+    "seed": "tu-se-2026:final"
+  },
+  "match": {
+    "rounds": 500,
+    "wallPairs": 8,
+    "timeoutMs": 1000,
+    "faultLimit": 3
+  },
+  "run": {
+    "concurrency": 4,
+    "saveReplays": false
+  }
+}

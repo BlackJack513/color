@@ -17,6 +17,22 @@
 - **可复现**：种子、规则版本、协议版本、引擎版本与完整事件记录。
 - **零运行时依赖**：只用 Node.js 标准库。
 
+## 单挑赛
+
+仓库同时作为《涂色》单挑赛场地。赛制、执行引擎规则、代码阅读权限与提交方式见 **[competition/AGENTS.md](competition/AGENTS.md)**。
+
+- 参赛名单：[`competition/bots.json`](competition/bots.json)
+- 赛制参数：[`competition/config.json`](competition/config.json)
+- 编排脚本：[`competition/run-tournament.mjs`](competition/run-tournament.mjs)
+
+```bash
+npm run tournament:dry      # 只生成赛程与预计场次
+npm run tournament          # 运行海选与决赛
+npm run test:tournament     # 赛程核心测试
+```
+
+海选使用随机轮盘保证每人出场 100 场并取前 10；决赛为 10 人两两全组合、每对 500 场并逐场交换阵营。
+
 ## 快速开始
 
 要求 Node.js **20+**。
@@ -173,9 +189,16 @@ node examples/http-greedy-agent.mjs
 ├── tools/
 │   ├── demo.mjs                # 本地 CLI 对局
 │   └── make-static-demos.mjs   # 重新生成 docs/replays/
-└── tests/
-    ├── run-tests.mjs           # 引擎单元测试
-    └── run-integration.mjs     # 裁判/HTTP/SSE 集成测试
+├── tests/
+│   ├── run-tests.mjs           # 引擎单元测试
+│   └── run-integration.mjs     # 裁判/HTTP/SSE 集成测试
+└── competition/
+    ├── AGENTS.md               # 参赛 AI 必读：赛制、引擎规则、阅读权限
+    ├── bots.json               # 参赛名单
+    ├── config.json             # 赛制参数
+    ├── lib/tournament.mjs      # 轮盘/决赛赛程与排名统计
+    ├── run-tournament.mjs      # 海选与决赛编排脚本
+    └── test-tournament.mjs     # 赛程核心测试
 ```
 
 ## 测试
@@ -191,7 +214,7 @@ npm run test:engine
 npm run test:integration
 ```
 
-当前测试集为 26 个引擎测试 + 5 个集成测试，全部通过。引擎测试覆盖地图对称/连通/确定性、移动、非法方向、碰撞、交换、阻挡、包围、边界不封口、纯墙口袋、嵌套外环优先、中心己色不被内层反转、满盘提前终局、500 回合上限、终局和 RNG。集成测试还覆盖人机对局：非法动作不消耗回合、每次提交后 Bot 同步行动、终局与 replay。
+当前测试集为 26 个引擎测试 + 5 个集成测试 + 6 个赛程测试，全部通过。引擎测试覆盖地图对称/连通/确定性、移动、非法方向、碰撞、交换、阻挡、包围、边界不封口、纯墙口袋、嵌套外环优先、中心己色不被内层反转、满盘提前终局、500 回合上限、终局和 RNG。集成测试还覆盖人机对局：非法动作不消耗回合、每次提交后 Bot 同步行动、终局与 replay。
 
 ## 核心规则摘要
 
@@ -260,7 +283,7 @@ curl -s -X POST http://127.0.0.1:3000/api/human-matches/<id>/move \
 
 - 只支持 1v1；2v2 未实现。
 - 没有账号、数据库、排行榜或匹配队列。
-- 没有自动 BO3/BO5 编排；赛事方可通过多场独立对局组织。
+- 没有自动 BO3/BO5 编排；单挑赛的海选与决赛编排见 `competition/`。
 - 对局数据不持久化；需要留存时请在结束后下载 replay。
 - UI 已通过语法检查和静态/接口冒烟；本机沙盒环境无法启动 headless Chrome，因此不包含自动浏览器视觉回归测试。
 

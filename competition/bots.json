@@ -1,0 +1,16 @@
+{
+  "bots": [
+    {
+      "id": "random",
+      "kind": "local",
+      "bot": "random",
+      "name": "随机漫步"
+    },
+    {
+      "id": "greedy",
+      "kind": "local",
+      "bot": "greedy",
+      "name": "贪心涂色"
+    }
+  ]
+}
