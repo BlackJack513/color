@@ -204,7 +204,9 @@ await test("sandbox server serves UI/docs, SSE events and replay", async () => {
 
     const index = await fetch(`${baseUrl}/`);
     assert.equal(index.status, 200);
-    assert.ok((await index.text()).includes("涂色"));
+    const indexHtml = await index.text();
+    assert.ok(indexHtml.includes("涂色"));
+    assert.ok(indexHtml.includes("https://blackjack513.github.io/color/"));
 
     const docs = await fetch(`${baseUrl}/docs/RULES.md`);
     assert.equal(docs.status, 200);

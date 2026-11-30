@@ -50,6 +50,8 @@ npm run make:static
 
 本地启动后也可以访问 `http://127.0.0.1:3000/docs/` 查看同一个观战页；`/docs/` 会直接服务 `docs/index.html`、脚本、样式和回放 JSON。
 
+仓库包含 `.github/workflows/pages.yml`。推送到 GitHub 后，在仓库 **Settings → Pages → Build and deployment** 将 Source 设为 **GitHub Actions**，再运行 `Deploy static spectator to GitHub Pages` workflow，即可发布观战席。
+
 ## 配置沙盒服务
 
 默认监听 `127.0.0.1:3000`，可通过环境变量修改：
