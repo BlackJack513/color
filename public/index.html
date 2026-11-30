@@ -52,10 +52,24 @@
               <span class="eyebrow">NEW MATCH</span>
               <h2>对局设置</h2>
             </div>
-            <span class="version-chip">v1.0</span>
+            <span class="version-chip">v1.2</span>
           </div>
 
           <form id="matchForm" novalidate>
+            <div class="segmented mode-switch" role="group" aria-label="对战模式">
+              <button
+                type="button"
+                class="segment is-active"
+                data-game-mode="ai"
+              >
+                AI 对战
+              </button>
+              <button type="button" class="segment" data-game-mode="human">
+                人机对战
+              </button>
+            </div>
+            <p class="mode-hint" id="modeHint">双方由 AI 驱动，自动对弈。</p>
+
             <div class="seed-row">
               <label class="field seed-field">
                 <span>随机种子</span>
@@ -105,7 +119,7 @@
                   value="8"
                 />
               </label>
-              <label class="field">
+              <label class="field" id="timeoutField">
                 <span>单步超时 ms</span>
                 <input
                   id="timeout"
@@ -117,7 +131,7 @@
                   value="1000"
                 />
               </label>
-              <label class="field">
+              <label class="field" id="faultLimitField">
                 <span>技术犯规上限</span>
                 <input
                   id="faultLimit"
@@ -131,7 +145,7 @@
               </label>
             </div>
 
-            <section class="player-config" data-player="0">
+            <section class="player-config" id="aiPlayerConfig0" data-player="0">
               <div class="player-config-head">
                 <div class="player-title">
                   <span class="swatch swatch-a"></span>
@@ -174,7 +188,26 @@
               </p>
             </section>
 
-            <section class="player-config" data-player="1">
+            <section class="player-config human-config" id="humanConfig" hidden>
+              <div class="player-config-head">
+                <div class="player-title">
+                  <span class="swatch swatch-a"></span>
+                  <strong>你 · A 方</strong>
+                  <span class="tiny-tag">蓝</span>
+                </div>
+                <span class="slot-index">WASD</span>
+              </div>
+              <p class="human-controls">
+                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+                <span>移动</span>
+                <kbd>空格</kbd><span>等待</span>
+              </p>
+              <p class="human-hint">
+                每按一次走一步，Bot 会同步走一步；撞墙或越界不会消耗回合。
+              </p>
+            </section>
+
+            <section class="player-config" id="aiPlayerConfig1" data-player="1">
               <div class="player-config-head">
                 <div class="player-title">
                   <span class="swatch swatch-b"></span>
@@ -439,7 +472,7 @@
       <div class="dialog-head">
         <div>
           <span class="eyebrow">RULEBOOK</span>
-          <h2>比赛规则 · v1.0</h2>
+          <h2>比赛规则 · v1.1</h2>
         </div>
         <button class="icon-button" id="closeRulesBtn" type="button" aria-label="关闭">
           ×
@@ -495,6 +528,15 @@ POST /api/turn
             完整字段、坐标约定、重放格式与裁判细则见
             <a href="/docs/RULES.md" target="_blank" rel="noreferrer">docs/RULES.md</a>。
           </p>
+        </section>
+        <section>
+          <h3>5. 人机对战</h3>
+          <ul>
+            <li>在沙盒选择“人机对战”，你控制 A 方，B 方为所选陪练 bot。</li>
+            <li><code>W</code> / <code>A</code> / <code>S</code> / <code>D</code> 移动，<code>空格</code> 等待；每次按键提交一步，Bot 在同一回合同步行动。</li>
+            <li>撞墙或越界会被拒绝，不消耗回合；人机模式不计技术犯规。</li>
+            <li>人机对战需要本机沙盒服务，静态观战页不支持。</li>
+          </ul>
         </section>
       </div>
       <div class="dialog-foot">

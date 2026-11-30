@@ -184,7 +184,7 @@ export class HttpAgent {
   async close() {}
 }
 
-function snapshotInitialState(state) {
+export function snapshotInitialState(state) {
   return {
     grid: state.grid.slice(),
     players: state.players.map((player) => ({
@@ -197,7 +197,7 @@ function snapshotInitialState(state) {
   };
 }
 
-function publicAction(entry) {
+export function publicAction(entry) {
   return {
     player: entry.playerId,
     requested: entry.requested,
@@ -211,7 +211,7 @@ function publicAction(entry) {
   };
 }
 
-function publicCaptures(captures) {
+export function publicCaptures(captures) {
   return captures.map((capture) => ({
     player: capture.player,
     cells: capture.cells.slice(),
@@ -219,7 +219,7 @@ function publicCaptures(captures) {
   }));
 }
 
-function publicPlayers(state) {
+export function publicPlayers(state) {
   return state.players.map((player) => ({
     id: player.id,
     name: player.name,

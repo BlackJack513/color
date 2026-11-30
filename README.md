@@ -2,7 +2,7 @@
 
 一个零依赖、可在本机运行的 **AI 算法对战沙盒**。两位参赛 AI 在 12×12 棋盘上同时行动，移动时给自己的落点涂色；当一种颜色围住一块区域时，区域会自动翻转成该颜色。小方块不会死亡。所有非墙格都被涂满时立即结算，否则 500 回合后按格数定胜负。
 
-当前版本实现 **1v1**。2v2 是后续目标，不在本版协议内。
+支持 AI vs AI 与人机对战：人机模式下用 **WASD** 控制 A 方，你走一步，Bot 同步走一步。当前版本实现 **1v1**。2v2 是后续目标，不在本版协议内。
 
 ## 特性
 
@@ -10,6 +10,7 @@
 - **同步回合裁判**：双方同时提交动作；同目标碰撞、交换禁止、连锁阻挡。
 - **自动包围**：颜色 + 墙封口；贴边非屏障格会漏出；双方嵌套包围时外环优先。
 - **完整 AI 协议**：参赛 AI 只需实现 `POST /api/hello` 与 `POST /api/turn`。
+- **人机对战**：WASD 控制 A 方，每次按键提交一步，Bot 在同一回合同步行动。
 - **两个陪练 bot**：随机漫步、贪心涂色。
 - **可视化沙盒**：实时 SSE 观战、逐回合回放、日志、完整 replay 下载。
 - **静态观战席**：预生成 bot 对局回放，可部署到 GitHub Pages，无需后端。
@@ -27,12 +28,27 @@ npm start
 
 页面中可以：
 
+- 在 **AI 对战** 与 **人机对战** 之间切换；
+- 人机模式下用 `W` / `A` / `S` / `D` 移动，空格等待，与所选 Bot 同步对弈；
 - 设置种子、回合数、墙对数、超时和犯规上限；
 - A/B 选择内置 `random` / `greedy` bot；
 - 将任一方切换为外部 HTTP AI；
 - 实时观战，或拖动时间轴/逐回合回放；
 - 打开“规则”阅读完整的比赛协议；
 - 复制或下载完整 replay JSON。
+
+## 人机对战
+
+选择“人机对战”后，A 方由你控制，B 方选择一个陪练 Bot：
+
+- `W` / `A` / `S` / `D`：上 / 左 / 下 / 右移动；
+- `空格`：原地等待；
+- 每次按键都会提交一个动作，Bot 在同一回合同步行动并立即结算；
+- 撞墙或越界不会消耗回合，也不会推进 Bot 的行动；
+- 人机模式没有技术犯规；打满回合或棋盘填满后结算；
+- 结束后仍可拖动时间轴回看，并复制/下载完整 replay。
+
+人机对战依赖本机沙盒服务（`npm start`）；静态观战页只展示预录对局，不支持实时人机对战。
 
 ## 在线观战（静态回放）
 
@@ -129,7 +145,7 @@ node examples/http-greedy-agent.mjs
 
 ```text
 .
-├── server.mjs                  # 零依赖 HTTP 服务、静态资源、SSE、对局管理
+├── server.mjs                  # 零依赖 HTTP 服务、静态资源、SSE、AI/人机对局管理
 ├── public/
 │   ├── index.html              # 沙盒页面
 │   ├── styles.css              # 深色竞技场样式
@@ -140,7 +156,8 @@ node examples/http-greedy-agent.mjs
 │   │   ├── map.mjs             # 种子随机、中心对称墙、出生点保护、连通性
 │   │   └── game.mjs            # 同步移动、涂色、包围、计分、observation
 │   ├── referee/
-│   │   └── match.mjs           # 握手、HTTP agent、犯规、事件、replay
+│   │   ├── match.mjs           # 握手、HTTP agent、犯规、事件、replay
+│   │   └── human-match.mjs     # 人机会话、WASD 动作与 Bot 同步回合
 │   └── bots/
 │       ├── random-bot.mjs      # 随机漫步
 │       ├── greedy-bot.mjs      # 贪心涂色
@@ -174,7 +191,7 @@ npm run test:engine
 npm run test:integration
 ```
 
-当前测试集为 26 个引擎测试 + 4 个集成测试，全部通过。引擎测试覆盖地图对称/连通/确定性、移动、非法方向、碰撞、交换、阻挡、包围、边界不封口、纯墙口袋、嵌套外环优先、中心己色不被内层反转、满盘提前终局、500 回合上限、终局和 RNG。
+当前测试集为 26 个引擎测试 + 5 个集成测试，全部通过。引擎测试覆盖地图对称/连通/确定性、移动、非法方向、碰撞、交换、阻挡、包围、边界不封口、纯墙口袋、嵌套外环优先、中心己色不被内层反转、满盘提前终局、500 回合上限、终局和 RNG。集成测试还覆盖人机对局：非法动作不消耗回合、每次提交后 Bot 同步行动、终局与 replay。
 
 ## 核心规则摘要
 
@@ -194,9 +211,12 @@ npm run test:integration
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | `GET` | `/api/health` | 版本、默认配置、可用本地 bot |
-| `POST` | `/api/matches` | 创建对局（本地 bot 或外部 HTTP AI） |
+| `POST` | `/api/matches` | 创建 AI 对局（本地 bot 或外部 HTTP AI） |
 | `GET` | `/api/matches/:id` | 状态、结果、完整 replay |
 | `GET` | `/api/matches/:id/events` | SSE 实时事件 |
+| `POST` | `/api/human-matches` | 创建人机对局 |
+| `POST` | `/api/human-matches/:id/move` | 提交人类动作，同步结算 Bot 的一步 |
+| `GET` | `/api/human-matches/:id` | 人机对局状态、结果与完整 replay |
 
 创建本地对局：
 
@@ -212,11 +232,26 @@ curl -s http://127.0.0.1:3000/api/matches \
   }'
 ```
 
+创建人机对局并提交一步：
+
+```bash
+curl -s http://127.0.0.1:3000/api/human-matches \
+  -H 'content-type: application/json' \
+  -d '{"config":{"seed":"human-001","rounds":120,"wallPairs":8},"bot":"greedy"}'
+
+curl -s -X POST http://127.0.0.1:3000/api/human-matches/<id>/move \
+  -H 'content-type: application/json' \
+  -d '{"action":"UP"}'
+```
+
+`/move` 接受 `UP` / `DOWN` / `LEFT` / `RIGHT` / `WAIT`。非法方向返回 `422` 且不推进回合。
+
 ## 设计说明
 
 - **同步裁判**：没有先手；双方 action 在同一回合结算。碰撞取消是规则的一部分，不是异常。
 - **地图边界开放**：封闭必须由颜色（可配合墙）完成；贴边的非屏障格会让区域漏出。见 `src/engine/game.mjs` 的 `detectEnclosures`。
 - **外环优先**：双方区域重叠时按区域面积结算，外层区域必然更大；面积相同才保持原色，避免隐式 A/B 优先级。见 `applyCaptures`。
+- **人机模式复用引擎**：人类动作与 Bot 动作在同一个 `resolveRound` 中结算，移动、碰撞、包围与终局规则和 AI 对战完全一致；非法方向由服务端拒绝，不推进回合。
 - **零依赖**：服务端、引擎、UI 和测试均使用 Node.js 标准库与原生浏览器 API。
 - **内存对局**：沙盒只在内存保留最近对局，重启即清空；正式比赛请自行持久化 replay。
 - **静态观战席**：`docs/` 是 GitHub Pages 的发布目录，包含预录制回放；它不运行实时对局，也不调用 AI。
@@ -231,6 +266,7 @@ curl -s http://127.0.0.1:3000/api/matches \
 
 ## 版本
 
+- 应用：`1.2.0`
 - 协议：`tuse-1.0`
 - 规则：`1.1`
 - 引擎：`1.1.0`

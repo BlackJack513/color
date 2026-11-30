@@ -262,4 +262,124 @@ await test("sandbox server serves UI/docs, SSE events and replay", async () => {
   }
 });
 
+await test("human match accepts WASD actions and answers with a bot move each round", async () => {
+  const server = createSandboxServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const created = await fetch(`${baseUrl}/api/human-matches`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        config: { seed: "it-human", rounds: 8, wallPairs: 4 },
+        bot: "greedy",
+        humanPlayer: 0,
+      }),
+    });
+    assert.equal(created.status, 201);
+    const match = await created.json();
+    assert.equal(match.kind, "human");
+    assert.equal(match.status, "playing");
+    assert.equal(match.event.type, "match_start");
+    assert.equal(match.event.players[0].kind, "human");
+    assert.equal(match.event.players[1].kind, "local");
+    assert.equal(match.round, 0);
+
+    const rejected = await fetch(
+      `${baseUrl}/api/human-matches/${match.id}/move`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "BANANA" }),
+      },
+    );
+    assert.equal(rejected.status, 422);
+    const rejectedBody = await rejected.json();
+    assert.equal(rejectedBody.code, "illegal_action");
+
+    const afterRejected = await (
+      await fetch(`${baseUrl}/api/human-matches/${match.id}`)
+    ).json();
+    assert.equal(afterRejected.round, 0);
+
+    const moved = await fetch(
+      `${baseUrl}/api/human-matches/${match.id}/move`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "RIGHT" }),
+      },
+    );
+    assert.equal(moved.status, 200);
+    const movedBody = await moved.json();
+    assert.equal(movedBody.event.type, "round");
+    assert.equal(movedBody.event.round, 1);
+    assert.equal(movedBody.event.actions.length, 2);
+    const humanAction = movedBody.event.actions.find(
+      (action) => action.player === 0,
+    );
+    const botAction = movedBody.event.actions.find(
+      (action) => action.player === 1,
+    );
+    assert.equal(humanAction.action, "RIGHT");
+    assert.ok(["UP", "DOWN", "LEFT", "RIGHT", "WAIT"].includes(botAction.action));
+    assert.equal(movedBody.finished, false);
+
+    let finalBody = null;
+    for (let round = 1; round < 8; round += 1) {
+      const response = await fetch(
+        `${baseUrl}/api/human-matches/${match.id}/move`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "WAIT" }),
+        },
+      );
+      assert.equal(response.status, 200);
+      finalBody = await response.json();
+      if (finalBody.finished) break;
+    }
+    assert.ok(finalBody?.finished);
+    assert.equal(finalBody.result.reason, "rounds");
+    assert.equal(finalBody.result.scores.length, 2);
+
+    const finished = await (
+      await fetch(`${baseUrl}/api/human-matches/${match.id}`)
+    ).json();
+    assert.equal(finished.status, "finished");
+    assert.ok(finished.replay);
+    assert.equal(finished.replay.mode, "human");
+    assert.equal(finished.replay.players[0].kind, "human");
+    assert.equal(
+      finished.replay.events.filter((event) => event.type === "round").length,
+      8,
+    );
+    assert.equal(finished.replay.events.at(-1).type, "match_end");
+    assert.ok(finished.replay.finalState);
+
+    const afterFinished = await fetch(
+      `${baseUrl}/api/human-matches/${match.id}/move`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "WAIT" }),
+      },
+    );
+    assert.equal(afterFinished.status, 409);
+
+    const missing = await fetch(
+      `${baseUrl}/api/human-matches/does-not-exist`,
+    );
+    assert.equal(missing.status, 404);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 console.log(`\n${passed} integration tests passed`);

@@ -15,6 +15,11 @@ import {
   runMatch,
 } from "./src/referee/match.mjs";
 import {
+  applyHumanAction,
+  createHumanMatch,
+  humanMatchSnapshot,
+} from "./src/referee/human-match.mjs";
+import {
   PRACTICE_BOTS,
   createLocalAgent,
   createPracticeBot,
@@ -25,10 +30,12 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 const DOCS_DIR = path.join(ROOT, "docs");
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_MATCHES = 40;
+const MAX_HUMAN_MATCHES = 20;
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1";
 
 const matches = new Map();
+const humanMatches = new Map();
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -121,6 +128,36 @@ function evictOldMatches() {
   while (matches.size > MAX_MATCHES && candidates.length > 0) {
     matches.delete(candidates.shift().id);
   }
+}
+
+function evictOldHumanMatches() {
+  if (humanMatches.size <= MAX_HUMAN_MATCHES) return;
+  const candidates = [...humanMatches.values()].sort(
+    (a, b) => a.createdAt - b.createdAt,
+  );
+  while (humanMatches.size > MAX_HUMAN_MATCHES) {
+    const victim =
+      candidates.find((record) => record.status !== "playing") ?? candidates[0];
+    if (!victim) break;
+    humanMatches.delete(victim.id);
+    candidates.splice(candidates.indexOf(victim), 1);
+  }
+}
+
+function startHumanMatch(body) {
+  const rawConfig =
+    body.config && typeof body.config === "object" ? body.config : {};
+  const bot = body.bot === undefined ? "greedy" : String(body.bot);
+  const humanPlayer =
+    body.humanPlayer === undefined ? 0 : Number(body.humanPlayer);
+  const record = createHumanMatch({
+    config: rawConfig,
+    bot,
+    humanPlayer,
+  });
+  humanMatches.set(record.id, record);
+  evictOldHumanMatches();
+  return record;
 }
 
 function buildAgents(playerSpecs, config) {
@@ -314,6 +351,7 @@ async function handleRequest(req, res) {
         rulesVersion: RULES_VERSION,
         engineVersion: ENGINE_VERSION,
         bots: PRACTICE_BOTS,
+        modes: ["ai", "human"],
         defaults: {
           rounds: DEFAULT_ROUNDS,
           wallPairs: 8,
@@ -328,6 +366,58 @@ async function handleRequest(req, res) {
       const body = await readJsonBody(req);
       const { matchId, config } = await startMatch(body);
       json(res, 202, { id: matchId, status: "running", config });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/human-matches") {
+      const body = await readJsonBody(req);
+      const record = startHumanMatch(body);
+      json(res, 201, {
+        ...humanMatchSnapshot(record),
+        event: record.events[0],
+      });
+      return;
+    }
+
+    const humanMoveMatch = pathname.match(
+      /^\/api\/human-matches\/([^/]+)\/move$/,
+    );
+    if (method === "POST" && humanMoveMatch) {
+      const record = humanMatches.get(humanMoveMatch[1]);
+      if (!record) {
+        json(res, 404, { error: "人机对局不存在" });
+        return;
+      }
+      const body = await readJsonBody(req);
+      const outcome = applyHumanAction(record, body.action);
+      if (!outcome.ok) {
+        json(res, outcome.code === "finished" ? 409 : 422, {
+          ok: false,
+          code: outcome.code,
+          reason: outcome.reason ?? null,
+          error: outcome.message,
+        });
+        return;
+      }
+      json(res, 200, {
+        ok: true,
+        ...outcome,
+        id: record.id,
+        status: record.status,
+        round: record.state.round,
+        totalRounds: record.state.totalRounds,
+      });
+      return;
+    }
+
+    const humanGetMatch = pathname.match(/^\/api\/human-matches\/([^/]+)$/);
+    if (method === "GET" && humanGetMatch) {
+      const record = humanMatches.get(humanGetMatch[1]);
+      if (!record) {
+        json(res, 404, { error: "人机对局不存在" });
+        return;
+      }
+      json(res, 200, humanMatchSnapshot(record));
       return;
     }
 

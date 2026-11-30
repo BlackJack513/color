@@ -30,6 +30,7 @@ const RESULT_REASONS = {
 
 const app = {
   status: "idle",
+  gameMode: "ai",
   matchId: null,
   seed: null,
   config: null,
@@ -50,6 +51,7 @@ const app = {
   faultCounts: [0, 0],
   errorMessage: null,
   starting: false,
+  humanPending: false,
   recovering: false,
   recoverTimer: null,
   toastTimer: null,
@@ -66,6 +68,7 @@ function init() {
   bindEvents();
   setMode(0, "local");
   setMode(1, "local");
+  setGameMode("ai");
   setIdleView();
   fetchHealth();
 }
@@ -85,6 +88,8 @@ function cacheElements() {
     "wallPairs",
     "timeout",
     "faultLimit",
+    "timeoutField",
+    "faultLimitField",
     "bot0",
     "bot1",
     "url0",
@@ -93,6 +98,10 @@ function cacheElements() {
     "urlField1",
     "hint0",
     "hint1",
+    "aiPlayerConfig0",
+    "aiPlayerConfig1",
+    "humanConfig",
+    "modeHint",
     "startBtn",
     "startLabel",
     "formError",
@@ -160,9 +169,15 @@ function bindEvents() {
     clearFormError();
   });
 
-  document.querySelectorAll(".segment").forEach((button) => {
+  document.querySelectorAll(".segment[data-player]").forEach((button) => {
     button.addEventListener("click", () => {
       setMode(Number(button.dataset.player), button.dataset.mode);
+    });
+  });
+
+  document.querySelectorAll("[data-game-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      setGameMode(button.dataset.gameMode);
     });
   });
 
@@ -172,6 +187,13 @@ function bindEvents() {
       if (app.status === "idle") syncIdleMeta();
     });
   }
+
+  app.el.bot1.addEventListener("change", () => {
+    if (app.gameMode === "human" && app.status === "idle") {
+      setPlayerMeta(idlePlayers());
+      renderSummary();
+    }
+  });
 
   app.el.rulesBtn.addEventListener("click", openRules);
   app.el.protocolBtn.addEventListener("click", openRules);
@@ -197,6 +219,24 @@ function bindEvents() {
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || isTypingTarget(event.target)) return;
     if (app.el.rulesDialog.open) return;
+    if (
+      app.gameMode === "human" &&
+      app.status === "running" &&
+      !event.repeat
+    ) {
+      const key = event.key.toLowerCase();
+      const moves = { w: "UP", s: "DOWN", a: "LEFT", d: "RIGHT" };
+      if (moves[key]) {
+        event.preventDefault();
+        sendHumanMove(moves[key]);
+        return;
+      }
+      if (event.code === "Space") {
+        event.preventDefault();
+        sendHumanMove("WAIT");
+        return;
+      }
+    }
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       step(-1);
@@ -255,9 +295,7 @@ function setPill(state, text) {
 }
 
 function setMode(playerId, mode) {
-  const section = document.querySelector(
-    `.player-config[data-player="${playerId}"]`,
-  );
+  const section = app.el[`aiPlayerConfig${playerId}`];
   if (!section) return;
   section.dataset.mode = mode;
   section.querySelectorAll(".segment").forEach((button) => {
@@ -275,6 +313,49 @@ function setMode(playerId, mode) {
         : "裁判会以 HTTP 调用该地址，需实现 /api/hello 与 /api/turn。";
   }
   clearFormError();
+}
+
+function setGameMode(mode) {
+  app.gameMode = mode === "human" ? "human" : "ai";
+  const human = app.gameMode === "human";
+
+  document.querySelectorAll("[data-game-mode]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.gameMode === app.gameMode);
+  });
+
+  app.el.aiPlayerConfig0.hidden = human;
+  app.el.humanConfig.hidden = !human;
+  app.el.timeoutField.hidden = human;
+  app.el.faultLimitField.hidden = human;
+  const bModes = app.el.aiPlayerConfig1.querySelector(".segmented");
+  if (bModes) bModes.hidden = human;
+  if (human) setMode(1, "local");
+
+  app.el.modeHint.textContent = human
+    ? "你控制 A 方，每按一次走一步，Bot 同步走一步。"
+    : "双方由 AI 驱动，自动对弈。";
+  app.el.hint1.textContent = human
+    ? "Bot 与你同步行动：你走一步，它走一步。"
+    : "本地进程内运行，不会产生网络请求。";
+
+  if (app.status === "idle" && !app.matchId) {
+    setPlayerMeta(idlePlayers());
+    setPlayerScores(null);
+    app.el.boardNote.textContent = human
+      ? "人机对战 · WASD 移动，空格等待；每次按键与你同步结算一步。"
+      : "双方同时提交行动。A 方从左上出发，B 方从右下出发。";
+    setBoardEmpty(
+      "等待开局",
+      human
+        ? "选择 Bot，然后开始人机对战；用 WASD 控制 A 方。"
+        : "选择双方玩家，然后开始一场 12×12 的同步回合对局。",
+    );
+  }
+
+  clearFormError();
+  updateStartButton();
+  renderRound(app.timeline[app.cursor] ?? null);
+  renderSummary();
 }
 
 function readForm() {
@@ -330,8 +411,19 @@ function readPlayer(playerId) {
 
 async function startMatch(event) {
   event.preventDefault();
-  if (app.starting || app.status === "running" || app.status === "creating") return;
+  if (app.starting) return;
+  if (
+    app.gameMode === "ai" &&
+    (app.status === "running" || app.status === "creating")
+  ) {
+    return;
+  }
   clearFormError();
+
+  if (app.gameMode === "human") {
+    await startHumanMatch();
+    return;
+  }
 
   let payload;
   try {
@@ -360,6 +452,47 @@ async function startMatch(event) {
   }
 }
 
+function readHumanForm() {
+  const rounds = readIntInput("rounds", 1, 500, "回合数");
+  const wallPairs = readIntInput("wallPairs", 0, 40, "墙的对数");
+  const seed = app.el.seed.value.trim();
+  if (seed.length > 128) throw new Error("随机种子不能超过 128 个字符");
+  return {
+    config: { seed, rounds, wallPairs },
+    bot: app.el.bot1.value,
+    humanPlayer: 0,
+  };
+}
+
+async function startHumanMatch() {
+  let payload;
+  try {
+    payload = readHumanForm();
+  } catch (error) {
+    showFormError(error.message);
+    return;
+  }
+
+  app.starting = true;
+  updateStartButton();
+  try {
+    const response = await fetch("/api/human-matches", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await readJsonResponse(response);
+    if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+    prepareHumanMatch(data);
+  } catch (error) {
+    showFormError(`创建人机对局失败：${error.message}`);
+    setRoundState("创建失败", "error");
+  } finally {
+    app.starting = false;
+    updateStartButton();
+  }
+}
+
 async function readJsonResponse(response) {
   const text = await response.text();
   if (!text) return {};
@@ -382,6 +515,7 @@ function prepareForMatch(data) {
   app.faultLimit = data.config.faultLimit;
   app.status = "creating";
   app.starting = false;
+  app.humanPending = false;
   app.replay = null;
   app.result = null;
   app.errorMessage = null;
@@ -419,10 +553,159 @@ function prepareForMatch(data) {
   connectStream(data.id);
 }
 
+function prepareHumanMatch(data) {
+  const event = data.event;
+  if (!event || !event.state) throw new Error("人机对局缺少初始局面");
+
+  closeStream();
+  stopPlayback();
+  disposeRecoverTimer();
+
+  app.matchId = data.id;
+  app.config = data.config;
+  app.seed = data.config.seed;
+  app.totalRounds = data.config.rounds;
+  app.faultLimit = data.config.faultLimit ?? null;
+  app.status = "creating";
+  app.starting = false;
+  app.replay = null;
+  app.result = null;
+  app.errorMessage = null;
+  app.initialState = null;
+  app.events = [];
+  app.timeline = [];
+  app.cursor = 0;
+  app.followLive = true;
+  app.faultCounts = [0, 0];
+  app.lastRenderedCursor = -1;
+  app.playersMeta = null;
+  app.humanPending = false;
+
+  app.el.seed.value = data.config.seed;
+  app.el.roundNumber.textContent = "0";
+  app.el.totalRounds.textContent = String(data.config.rounds);
+  app.el.metaSeed.textContent = data.config.seed;
+  app.el.metaWalls.textContent = mapLabel(event.state.map);
+  app.el.metaTimeout.textContent = "不限时";
+  app.el.metaProtocol.textContent =
+    event.protocol ?? app.health?.protocol ?? "tuse-1.0";
+  app.el.logCount.textContent = "0";
+  setPlayerMeta(event.players);
+  setPlayerScores(event.state.players);
+  setResult(null);
+  renderBoard(null);
+  setRoundState("启动中");
+  setBoardEmpty("人机对战启动中", "正在生成地图并准备 Bot。");
+  renderLogAll([]);
+  renderSummary();
+  renderTransport();
+
+  onMatchStart(event);
+  setRoundState("你的回合", "live");
+  app.el.boardNote.textContent =
+    "人机对战 · WASD 移动，空格等待；每次按键与你同步结算一步。";
+  updateStartButton();
+  showToast("人机对战开始：WASD 移动，空格等待。");
+}
+
+async function sendHumanMove(action) {
+  if (
+    app.gameMode !== "human" ||
+    app.status !== "running" ||
+    !app.matchId ||
+    app.humanPending
+  ) {
+    return;
+  }
+  const matchId = app.matchId;
+  app.humanPending = true;
+  setRoundState("BOT 行动中", "live");
+  renderTransport();
+
+  try {
+    const response = await fetch(
+      `/api/human-matches/${encodeURIComponent(matchId)}/move`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+      },
+    );
+    const data = await readJsonResponse(response);
+    if (app.matchId !== matchId) return;
+    if (!response.ok) {
+      showToast(data.error ?? `HTTP ${response.status}`, { error: true });
+      return;
+    }
+
+    app.humanPending = false;
+    app.followLive = true;
+    stopPlayback();
+    onRound(data.event);
+    if (data.finished) {
+      await finishHumanMatch(data.result);
+    } else {
+      setRoundState("你的回合", "live");
+    }
+  } catch (error) {
+    if (app.matchId === matchId) {
+      showToast(`行动失败：${error.message}`, { error: true });
+    }
+  } finally {
+    if (app.matchId === matchId) {
+      app.humanPending = false;
+      if (app.status === "running") {
+        setRoundState("你的回合", "live");
+        renderTransport();
+      }
+      updateStartButton();
+    }
+  }
+}
+
+async function finishHumanMatch(result) {
+  if (app.status === "finished" && app.result) return;
+  const matchId = app.matchId;
+  app.status = "finished";
+  app.result = result;
+  app.humanPending = false;
+  stopPlayback();
+  setResult(result);
+  setPlayerScores(currentSnapshotPlayers());
+  setRoundState(resultTone(result), resultToneClass(result));
+  app.el.boardNote.textContent =
+    "对局结束 · 可拖动时间轴回看，或复制/下载完整重放。";
+  app.el.timelineHint.textContent = "正在加载完整重放…";
+  render();
+  renderSummary();
+  updateStartButton();
+
+  try {
+    const response = await fetch(
+      `/api/human-matches/${encodeURIComponent(matchId)}`,
+      { cache: "no-store" },
+    );
+    if (response.ok) {
+      const data = await response.json();
+      if (app.matchId !== matchId) return;
+      if (data.replay) {
+        loadReplay(data.replay);
+        return;
+      }
+    }
+  } catch {
+    // Fall back to the locally reconstructed replay.
+  }
+
+  if (app.matchId !== matchId) return;
+  app.replay = buildFallbackReplay();
+  app.el.timelineHint.textContent = "重放已从本地事件重建";
+  renderTransport();
+  renderSummary();
+}
+
 function readPlayerKind(playerId) {
-  const section = document.querySelector(
-    `.player-config[data-player="${playerId}"]`,
-  );
+  const section = app.el[`aiPlayerConfig${playerId}`];
   return section?.dataset.mode === "http" ? "http" : "local";
 }
 
@@ -570,14 +853,15 @@ function onMatchStart(event) {
   app.el.totalRounds.textContent = String(event.totalRounds);
   app.el.metaSeed.textContent = event.seed;
   app.el.metaWalls.textContent = mapLabel(event.state?.map);
-  app.el.metaTimeout.textContent = `${event.timeoutMs} ms`;
+  app.el.metaTimeout.textContent =
+    app.gameMode === "human" ? "不限时" : `${event.timeoutMs} ms`;
   app.el.metaProtocol.textContent = event.protocol;
   app.el.boardEmpty.hidden = true;
   app.el.logCount.textContent = "0";
   setPlayerMeta(event.players);
   setPlayerScores(event.state.players);
   setResult(null);
-  setRoundState("对局中", "live");
+  setRoundState(app.gameMode === "human" ? "你的回合" : "对局中", "live");
   renderLogAll([]);
   setStartBusy(true);
   render();
@@ -609,7 +893,7 @@ function onRound(event) {
   appendLogEntry(event, app.timeline.length - 1);
   render();
   renderSummary();
-  setRoundState("对局中", "live");
+  setRoundState(app.gameMode === "human" ? "你的回合" : "对局中", "live");
 
   if (app.followLive) scrollLogToBottom();
   else app.el.timelineHint.textContent = "有新回合 · 点击回到最新";
@@ -770,9 +1054,12 @@ function loadReplay(replay) {
   app.el.totalRounds.textContent = String(replay.totalRounds);
   app.el.metaSeed.textContent = replay.seed;
   app.el.metaWalls.textContent = mapLabel(app.initialState?.map);
-  app.el.metaTimeout.textContent = replay.config?.timeoutMs
-    ? `${replay.config.timeoutMs} ms`
-    : "—";
+  app.el.metaTimeout.textContent =
+    app.gameMode === "human"
+      ? "不限时"
+      : replay.config?.timeoutMs
+        ? `${replay.config.timeoutMs} ms`
+        : "—";
   app.el.metaProtocol.textContent = replay.protocol ?? "tuse-1.0";
   setPlayerMeta(replay.players);
   setPlayerScores(currentSnapshotPlayers());
@@ -851,7 +1138,10 @@ function render() {
     app.el.boardNote.textContent =
       "双方同时提交行动。A 方从左上出发，B 方从右下出发。";
   } else if (app.status === "running" && app.followLive) {
-    app.el.boardNote.textContent = "实时对局 · 每步同时结算，包围立即翻转。";
+    app.el.boardNote.textContent =
+      app.gameMode === "human"
+        ? "人机对战 · WASD 移动，空格等待；每次按键与你同步结算一步。"
+        : "实时对局 · 每步同时结算，包围立即翻转。";
   } else if (app.status === "running") {
     app.el.boardNote.textContent = "正在回看 · 点击「回到最新」可跟随实时对局。";
   } else if (app.status === "finished") {
@@ -979,6 +1269,7 @@ function setPlayerMeta(players) {
 function kindLabel(kind) {
   if (kind === "local") return "本地";
   if (kind === "http") return "外部";
+  if (kind === "human") return "玩家";
   return "—";
 }
 
@@ -1004,6 +1295,13 @@ function renderRound(entry) {
     return;
   }
   if (app.status === "running") {
+    if (app.gameMode === "human") {
+      setRoundState(
+        app.humanPending ? "BOT 行动中" : app.followLive ? "你的回合" : "回放中",
+        app.followLive ? "live" : "done",
+      );
+      return;
+    }
     setRoundState(app.followLive ? "对局中" : "回放中", app.followLive ? "live" : "done");
     return;
   }
@@ -1055,9 +1353,17 @@ function renderTransport() {
   } else if (app.status === "creating") {
     app.el.timelineHint.textContent = "裁判启动中";
   } else if (app.status === "running") {
-    app.el.timelineHint.textContent = app.followLive
-      ? "实时跟随"
-      : "已暂停跟随 · 点击回到最新";
+    if (app.gameMode === "human") {
+      app.el.timelineHint.textContent = app.followLive
+        ? app.humanPending
+          ? "BOT 行动中"
+          : "你的回合 · WASD 移动"
+        : "已暂停跟随 · 按 L 回到最新";
+    } else {
+      app.el.timelineHint.textContent = app.followLive
+        ? "实时跟随"
+        : "已暂停跟随 · 点击回到最新";
+    }
   } else if (app.status === "error") {
     app.el.timelineHint.textContent = "对局异常";
   } else if (app.timeline.length === 0) {
@@ -1376,18 +1682,24 @@ function renderSummary() {
     mapDesc = `12×12 · ${app.config.wallPairs ?? "?"} 对墙`;
   }
 
+  const paceRow =
+    app.gameMode === "human"
+      ? ["节奏", "你走一步 · Bot 走一步"]
+      : [
+          "时限 / 犯规",
+          `${app.matchMeta?.timeoutMs ?? app.config?.timeoutMs ?? "—"} ms / ${
+            app.matchMeta?.faultLimit ?? app.config?.faultLimit ?? "—"
+          } 次`,
+        ];
+
   const rows = [
+    ["模式", app.gameMode === "human" ? "人机对战" : "AI 对战"],
     ["状态", statusText],
     ["种子", app.seed ?? "—"],
     ["地图", mapDesc],
     ["进度", `${completed} / ${app.totalRounds ?? "?"} 回合`],
     ["查看", viewing],
-    [
-      "时限 / 犯规",
-      `${app.matchMeta?.timeoutMs ?? app.config?.timeoutMs ?? "—"} ms / ${
-        app.matchMeta?.faultLimit ?? app.config?.faultLimit ?? "—"
-      } 次`,
-    ],
+    paceRow,
     ["协议", app.matchMeta?.protocol ?? app.health?.protocol ?? "tuse-1.0"],
     ["引擎", app.matchMeta?.engineVersion ?? app.health?.engineVersion ?? "—"],
     ["规则", app.matchMeta?.rulesVersion ?? app.health?.rulesVersion ?? "—"],
@@ -1462,30 +1774,50 @@ function setIdleView() {
   app.followLive = true;
   app.result = null;
   app.replay = null;
+  app.humanPending = false;
   app.faultCounts = [0, 0];
   app.el.roundNumber.textContent = "0";
   app.el.totalRounds.textContent = app.el.rounds.value || "500";
   app.el.resultCard.hidden = true;
   app.el.logCount.textContent = "0";
   app.el.boardNote.textContent =
-    "双方同时提交行动。A 方从左上出发，B 方从右下出发。";
+    app.gameMode === "human"
+      ? "人机对战 · WASD 移动，空格等待；每次按键与你同步结算一步。"
+      : "双方同时提交行动。A 方从左上出发，B 方从右下出发。";
   app.el.timelineHint.textContent = "等待对局";
   app.el.timelineLabel.textContent = "初始局面";
-  setPlayerMeta([
-    { id: 0, name: PLAYER_DEFAULT_NAMES[0], kind: "local" },
-    { id: 1, name: PLAYER_DEFAULT_NAMES[1], kind: "local" },
-  ]);
+  setPlayerMeta(idlePlayers());
   setPlayerScores(null);
   setRoundState("待开始");
   setBoardEmpty(
     "等待开局",
-    "选择双方玩家，然后开始一场 12×12 的同步回合对局。",
+    app.gameMode === "human"
+      ? "选择 Bot，然后开始人机对战；用 WASD 控制 A 方。"
+      : "选择双方玩家，然后开始一场 12×12 的同步回合对局。",
   );
   renderLogAll([]);
   render();
   renderSummary();
   renderTransport();
   setStartBusy(false);
+}
+
+function selectedBotName() {
+  const option = app.el.bot1?.selectedOptions?.[0];
+  return option ? option.textContent.split(" · ")[0] : PLAYER_DEFAULT_NAMES[1];
+}
+
+function idlePlayers() {
+  if (app.gameMode === "human") {
+    return [
+      { id: 0, name: "你", kind: "human" },
+      { id: 1, name: selectedBotName(), kind: "local" },
+    ];
+  }
+  return [
+    { id: 0, name: PLAYER_DEFAULT_NAMES[0], kind: "local" },
+    { id: 1, name: PLAYER_DEFAULT_NAMES[1], kind: "local" },
+  ];
 }
 
 function syncIdleMeta() {
@@ -1496,11 +1828,29 @@ function syncIdleMeta() {
   renderSummary();
 }
 
-function setStartBusy(busy) {
-  app.el.startBtn.disabled = busy;
-  if (busy) {
+function setStartBusy() {
+  updateStartButton();
+}
+
+function updateStartButton() {
+  const human = app.gameMode === "human";
+  const blocking =
+    app.starting ||
+    (!human && (app.status === "running" || app.status === "creating"));
+  app.el.startBtn.disabled = blocking;
+
+  if (app.starting) {
     app.el.startLabel.textContent =
-      app.status === "running" ? "对局进行中" : "正在启动…";
+      human && app.status === "running" ? "正在重开…" : "正在启动…";
+    return;
+  }
+  if (human) {
+    app.el.startLabel.textContent =
+      app.status === "running"
+        ? "重新开局"
+        : app.status === "finished"
+          ? "再来一局"
+          : "开始人机对战";
   } else {
     app.el.startLabel.textContent = "开始对局";
   }
