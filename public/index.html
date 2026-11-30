@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="涂色 Tu Se — 12×12 同步回合制 1v1 AI 算法对战沙盒，含引擎、裁判与陪练 bot。"
+    />
+    <title>涂色 · Tu Se — 1v1 AI Arena</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="ambient" aria-hidden="true">
+      <span class="ambient-a"></span>
+      <span class="ambient-b"></span>
+      <span class="grid-glow"></span>
+    </div>
+
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="brand-cell brand-a"></span>
+            <span class="brand-cell brand-b"></span>
+            <span class="brand-cell brand-wall"></span>
+            <span class="brand-cell brand-empty"></span>
+          </div>
+          <div class="brand-copy">
+            <h1>涂色 <span class="brand-dot">·</span> Tu Se</h1>
+            <p>1v1 AI 算法对战沙盒</p>
+          </div>
+        </div>
+        <div class="top-meta">
+          <span class="pill" id="serverPill">
+            <span class="pill-dot"></span>
+            正在连接沙盒
+          </span>
+          <a class="ghost-button spectator-link" href="https://blackjack513.github.io/color/" target="_blank" rel="noreferrer">
+            观战席 ↗
+          </a>
+          <button class="ghost-button" id="rulesBtn" type="button">
+            比赛规则
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="panel setup-panel">
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">NEW MATCH</span>
+              <h2>对局设置</h2>
+            </div>
+            <span class="version-chip">v1.0</span>
+          </div>
+
+          <form id="matchForm" novalidate>
+            <div class="seed-row">
+              <label class="field seed-field">
+                <span>随机种子</span>
+                <input
+                  id="seed"
+                  name="seed"
+                  type="text"
+                  maxlength="128"
+                  placeholder="留空则随机生成"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <button
+                class="icon-button"
+                id="seedBtn"
+                type="button"
+                title="生成随机种子"
+                aria-label="生成随机种子"
+              >
+                ↻
+              </button>
+            </div>
+
+            <div class="field-grid">
+              <label class="field">
+                <span>回合数</span>
+                <input
+                  id="rounds"
+                  name="rounds"
+                  type="number"
+                  min="1"
+                  max="500"
+                  step="1"
+                  value="500"
+                />
+              </label>
+              <label class="field">
+                <span>墙的对数</span>
+                <input
+                  id="wallPairs"
+                  name="wallPairs"
+                  type="number"
+                  min="0"
+                  max="40"
+                  step="1"
+                  value="8"
+                />
+              </label>
+              <label class="field">
+                <span>单步超时 ms</span>
+                <input
+                  id="timeout"
+                  name="timeout"
+                  type="number"
+                  min="100"
+                  max="30000"
+                  step="100"
+                  value="1000"
+                />
+              </label>
+              <label class="field">
+                <span>技术犯规上限</span>
+                <input
+                  id="faultLimit"
+                  name="faultLimit"
+                  type="number"
+                  min="1"
+                  max="10"
+                  step="1"
+                  value="3"
+                />
+              </label>
+            </div>
+
+            <section class="player-config" data-player="0">
+              <div class="player-config-head">
+                <div class="player-title">
+                  <span class="swatch swatch-a"></span>
+                  <strong>A 方</strong>
+                  <span class="tiny-tag">蓝</span>
+                </div>
+                <span class="slot-index">P1</span>
+              </div>
+              <div class="segmented" role="group" aria-label="A 方类型">
+                <button
+                  type="button"
+                  class="segment is-active"
+                  data-player="0"
+                  data-mode="local"
+                >
+                  本地 bot
+                </button>
+                <button type="button" class="segment" data-player="0" data-mode="http">
+                  外部 AI
+                </button>
+              </div>
+              <label class="field compact">
+                <span>陪练 bot</span>
+                <select id="bot0" data-player="0">
+                  <option value="random">随机漫步 · 基线</option>
+                  <option value="greedy" selected>贪心涂色 · 一阶搜索</option>
+                </select>
+              </label>
+              <label class="field compact url-field" id="urlField0" hidden>
+                <span>AI 服务地址</span>
+                <input
+                  id="url0"
+                  type="url"
+                  placeholder="http://127.0.0.1:9000"
+                  spellcheck="false"
+                />
+              </label>
+              <p class="field-hint" id="hint0">
+                本地进程内运行，不会产生网络请求。
+              </p>
+            </section>
+
+            <section class="player-config" data-player="1">
+              <div class="player-config-head">
+                <div class="player-title">
+                  <span class="swatch swatch-b"></span>
+                  <strong>B 方</strong>
+                  <span class="tiny-tag">橙</span>
+                </div>
+                <span class="slot-index">P2</span>
+              </div>
+              <div class="segmented" role="group" aria-label="B 方类型">
+                <button
+                  type="button"
+                  class="segment is-active"
+                  data-player="1"
+                  data-mode="local"
+                >
+                  本地 bot
+                </button>
+                <button type="button" class="segment" data-player="1" data-mode="http">
+                  外部 AI
+                </button>
+              </div>
+              <label class="field compact">
+                <span>陪练 bot</span>
+                <select id="bot1" data-player="1">
+                  <option value="random" selected>随机漫步 · 基线</option>
+                  <option value="greedy">贪心涂色 · 一阶搜索</option>
+                </select>
+              </label>
+              <label class="field compact url-field" id="urlField1" hidden>
+                <span>AI 服务地址</span>
+                <input
+                  id="url1"
+                  type="url"
+                  placeholder="http://127.0.0.1:9000"
+                  spellcheck="false"
+                />
+              </label>
+              <p class="field-hint" id="hint1">
+                本地进程内运行，不会产生网络请求。
+              </p>
+            </section>
+
+            <button class="primary-button" id="startBtn" type="submit">
+              <span class="button-spark" aria-hidden="true"></span>
+              <span id="startLabel">开始对局</span>
+            </button>
+            <p class="form-error" id="formError" role="alert" hidden></p>
+          </form>
+
+          <div class="protocol-hint">
+            <span class="protocol-icon" aria-hidden="true">&lt;/&gt;</span>
+            <p>
+              外部 AI 通过 HTTP 接入；协议、超时和技术犯规规则见
+              <button class="text-button" id="protocolBtn" type="button">比赛规则</button>。
+            </p>
+          </div>
+        </aside>
+
+        <section class="arena">
+          <div class="scoreboard" id="scoreboard">
+            <article class="player-card player-card-a" id="playerCard0">
+              <div class="player-card-top">
+                <span class="swatch swatch-a"></span>
+                <span class="player-card-name" id="playerName0">A 方</span>
+                <span class="kind-badge" id="playerKind0">本地</span>
+              </div>
+              <div class="player-card-score">
+                <strong id="playerScore0">1</strong>
+                <span>格</span>
+              </div>
+              <div class="score-track">
+                <span class="score-fill fill-a" id="playerBar0"></span>
+              </div>
+            </article>
+
+            <div class="round-badge" aria-live="polite">
+              <span class="round-eyebrow">ROUND</span>
+              <div class="round-number">
+                <strong id="roundNumber">0</strong>
+                <span>/ <b id="totalRounds">60</b></span>
+              </div>
+              <span class="round-state" id="roundState">待开始</span>
+            </div>
+
+            <article class="player-card player-card-b" id="playerCard1">
+              <div class="player-card-top">
+                <span class="swatch swatch-b"></span>
+                <span class="player-card-name" id="playerName1">B 方</span>
+                <span class="kind-badge" id="playerKind1">本地</span>
+              </div>
+              <div class="player-card-score">
+                <strong id="playerScore1">1</strong>
+                <span>格</span>
+              </div>
+              <div class="score-track">
+                <span class="score-fill fill-b" id="playerBar1"></span>
+              </div>
+            </article>
+          </div>
+
+          <div class="board-stage">
+            <div class="board-frame">
+              <div class="board-corner corner-tl" aria-hidden="true"></div>
+              <div class="board-corner corner-br" aria-hidden="true"></div>
+              <div
+                class="board"
+                id="board"
+                role="grid"
+                aria-label="12×12 涂色棋盘"
+              ></div>
+              <div class="board-empty" id="boardEmpty">
+                <div class="empty-glyph" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <strong>等待开局</strong>
+                <p>选择双方玩家，然后开始一场 12×12 的同步回合对局。</p>
+              </div>
+            </div>
+
+            <aside class="board-side">
+              <div class="legend">
+                <span class="legend-item"><i class="legend-swatch legend-a"></i>A 方</span>
+                <span class="legend-item"><i class="legend-swatch legend-b"></i>B 方</span>
+                <span class="legend-item"><i class="legend-swatch legend-wall"></i>墙</span>
+                <span class="legend-item"><i class="legend-swatch legend-empty"></i>空地</span>
+              </div>
+
+              <div class="meta-list">
+                <div class="meta-row">
+                  <span>种子</span>
+                  <code id="metaSeed">—</code>
+                </div>
+                <div class="meta-row">
+                  <span>墙 / 对</span>
+                  <code id="metaWalls">—</code>
+                </div>
+                <div class="meta-row">
+                  <span>单步时限</span>
+                  <code id="metaTimeout">—</code>
+                </div>
+                <div class="meta-row">
+                  <span>协议</span>
+                  <code id="metaProtocol">tuse-1.0</code>
+                </div>
+              </div>
+
+              <div class="result-card" id="resultCard" hidden>
+                <span class="result-eyebrow" id="resultEyebrow">RESULT</span>
+                <strong id="resultTitle">—</strong>
+                <p id="resultDetail">—</p>
+                <div class="result-score" id="resultScore"></div>
+              </div>
+
+              <div class="board-note" id="boardNote">
+                双方同时提交行动。A 方从左上出发，B 方从右下出发。
+              </div>
+            </aside>
+          </div>
+
+          <div class="transport" aria-label="回放控制">
+            <div class="transport-buttons">
+              <button
+                class="icon-button"
+                id="prevBtn"
+                type="button"
+                title="上一回合"
+                aria-label="上一回合"
+                disabled
+              >
+                ‹
+              </button>
+              <button
+                class="play-button"
+                id="playBtn"
+                type="button"
+                title="播放回放"
+                aria-label="播放回放"
+                disabled
+              >
+                <span class="play-icon" id="playIcon">▶</span>
+              </button>
+              <button
+                class="icon-button"
+                id="nextBtn"
+                type="button"
+                title="下一回合"
+                aria-label="下一回合"
+                disabled
+              >
+                ›
+              </button>
+            </div>
+            <div class="timeline-wrap">
+              <input
+                id="timeline"
+                type="range"
+                min="0"
+                max="0"
+                value="0"
+                step="1"
+                disabled
+                aria-label="回放回合"
+              />
+              <div class="timeline-labels">
+                <span id="timelineLabel">回合 0</span>
+                <span class="timeline-hint" id="timelineHint">等待对局</span>
+              </div>
+            </div>
+            <div class="transport-actions">
+              <button class="ghost-button small" id="latestBtn" type="button" disabled>
+                回到最新
+              </button>
+              <button class="ghost-button small" id="copyBtn" type="button" disabled>
+                复制重放
+              </button>
+              <button class="ghost-button small" id="downloadBtn" type="button" disabled>
+                下载 JSON
+              </button>
+            </div>
+          </div>
+
+          <div class="lower-grid">
+            <section class="panel log-panel">
+              <div class="panel-head">
+                <div>
+                  <span class="eyebrow">EVENT LOG</span>
+                  <h2>回合记录</h2>
+                </div>
+                <span class="count-chip" id="logCount">0</span>
+              </div>
+              <div class="log-list" id="logList">
+                <div class="log-empty">
+                  对局开始后，这里会实时记录每一步、碰撞与包围结算。
+                </div>
+              </div>
+            </section>
+
+            <section class="panel summary-panel">
+              <div class="panel-head">
+                <div>
+                  <span class="eyebrow">MATCH INFO</span>
+                  <h2>对局摘要</h2>
+                </div>
+              </div>
+              <div class="summary-content" id="summaryContent">
+                <div class="summary-placeholder">
+                  尚未开始。引擎版本、地图校验与最终比分将显示在这里。
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>涂色 Tu Se · 1v1 sandbox</span>
+        <span>12×12 · 同步回合 · 中心对称墙</span>
+      </footer>
+    </div>
+
+    <dialog class="rules-dialog" id="rulesDialog">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">RULEBOOK</span>
+          <h2>比赛规则 · v1.0</h2>
+        </div>
+        <button class="icon-button" id="closeRulesBtn" type="button" aria-label="关闭">
+          ×
+        </button>
+      </div>
+      <div class="dialog-body">
+        <section>
+          <h3>1. 对局</h3>
+          <ul>
+            <li>12×12 棋盘，A 方从 <code>(1,1)</code> 出发，B 方从 <code>(10,10)</code> 出发，初始各占 1 格。</li>
+            <li>默认最多进行 <strong>500</strong> 个回合（可在沙盒中调整）；所有可涂色格填满时立即结算，否则打满后格数多者胜，相同为平局。</li>
+            <li>墙由种子确定性生成，中心对称，无法穿越；出生点周围受到保护。</li>
+            <li>小方块不会死亡，也不会被移出棋盘。</li>
+          </ul>
+        </section>
+        <section>
+          <h3>2. 每回合</h3>
+          <ol>
+            <li>双方同时收到同一个回合的观测，独立提交一个动作：<code>UP</code>、<code>DOWN</code>、<code>LEFT</code>、<code>RIGHT</code> 或 <code>WAIT</code>。</li>
+            <li>合法移动会把落点涂成自己的颜色；原格保留颜色。</li>
+            <li>双方目标格相同时，两边移动都取消，原地停留一回合，不涂色。</li>
+            <li>交换位置禁止，两边移动都取消。可以进入对方本回合已经离开的格子；不能进入仍被对方占据的格子。</li>
+          </ol>
+        </section>
+        <section>
+          <h3>3. 包围</h3>
+          <ul>
+            <li>把墙和某种颜色视为屏障。一个不接触地图边沿的连通空地/敌方区域，只要与围住它的颜色相邻，就整体变成该颜色。</li>
+            <li>地图边界永远不算封口；区域只要碰到边沿就不会被包围。</li>
+            <li>墙可以与颜色一起封口；纯墙围死、没有任何颜色边界的区域不变色。</li>
+            <li>双方包围在同一回合结算；被包围格上的小方块不会被消灭，只是脚下颜色改变。</li>
+          </ul>
+        </section>
+        <section>
+          <h3>4. 外部 AI 协议</h3>
+          <p>
+            在沙盒中把某一方设为“外部 AI”，填入 HTTP 服务地址。裁判会调用：
+          </p>
+          <pre><code>POST /api/hello
+{ "protocol": "tuse-1.0", "playerId": 0, "matchId": "..." }
+→ { "protocol": "tuse-1.0", "playerId": 0, "name": "我的 AI", "version": "1.0" }
+
+POST /api/turn
+{ ...observation... }
+→ { "action": "UP" }</code></pre>
+          <ul>
+            <li>单步默认超时 <strong>1000 ms</strong>；超时、网络错误、非法动作都记一次技术犯规。</li>
+            <li>累计 <strong>3</strong> 次技术犯规判负（可在沙盒中调整）。碰撞不是犯规。</li>
+            <li>非法动作会按 <code>WAIT</code> 处理；动作大小写不敏感。</li>
+            <li>观测中的 <code>grid</code> 使用 <code>#</code>（墙）、<code>.</code>（空地）、<code>A/B</code>（颜色）；<code>players</code> 给出实时坐标与格数。</li>
+          </ul>
+          <p class="dialog-note">
+            完整字段、坐标约定、重放格式与裁判细则见
+            <a href="/docs/RULES.md" target="_blank" rel="noreferrer">docs/RULES.md</a>。
+          </p>
+        </section>
+      </div>
+      <div class="dialog-foot">
+        <button class="primary-button" id="dialogOkBtn" type="button">知道了</button>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

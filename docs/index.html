@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060911">
+  <meta name="description" content="涂色 1v1 静态观战席：预录制的 AI bot 对局回放，逐回合查看 12×12 棋盘、包围结算与比分。">
+  <title>涂色 · 观战席</title>
+  <link rel="stylesheet" href="spectator.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="涂色观战席首页">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="brand-cell brand-a"></span><span class="brand-cell brand-b"></span>
+          <span class="brand-cell brand-wall"></span><span class="brand-cell brand-empty"></span>
+        </span>
+        <span class="brand-copy">
+          <h1>涂色 · 观战席</h1>
+          <p>TUSE / 1V1 REPLAY ARCHIVE</p>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="外部链接">
+        <a href="RULES.md">比赛规则</a>
+        <a href="https://github.com/BlackJack513/color" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="http://127.0.0.1:3000/" target="_blank" rel="noreferrer">本地沙盒</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <p class="eyebrow">STATIC BOT ARENA</p>
+        <h2>看两块颜色<br><em>抢</em> 满 <span>12 × 12</span></h2>
+      </div>
+      <p class="hero-copy">这是预录制回放，不是实时对战。选择一场 bot 对局，拖动时间轴或逐回合播放，观察移动、碰撞、包围翻转和最终比分。要亲自开一局，请运行本地沙盒。</p>
+    </section>
+
+    <div id="errorBox" class="error-card" hidden></div>
+
+    <section class="stage" aria-label="回放观战台">
+      <aside class="panel match-panel">
+        <div class="panel-heading">
+          <h3>对局档案</h3>
+          <span id="matchCount">--</span>
+        </div>
+        <div id="matchList" class="match-list" aria-live="polite">
+          <p class="side-note">正在加载回放目录…</p>
+        </div>
+        <p class="side-note">全部回放由确定性 bot 在本地生成，因此每一步都可以重复验证。演示回放限制为 120 回合，正式比赛默认最多 500 回合。</p>
+      </aside>
+
+      <section class="panel board-panel" aria-label="棋盘回放">
+        <div class="scoreboard">
+          <div class="player player-a">
+            <span class="player-swatch" aria-hidden="true"></span>
+            <span class="player-meta">
+              <span>BLUE / A</span>
+              <strong id="playerNameA">蓝方 AI</strong>
+            </span>
+            <strong class="player-score" id="scoreA">0</strong>
+          </div>
+          <div class="round-chip">
+            <span>TURN</span>
+            <strong><span id="roundLabel">0</span> / <span id="roundTotal">--</span></strong>
+          </div>
+          <div class="player player-b">
+            <strong class="player-score" id="scoreB">0</strong>
+            <span class="player-meta">
+              <span>ORANGE / B</span>
+              <strong id="playerNameB">橙方 AI</strong>
+            </span>
+            <span class="player-swatch" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="board-wrap">
+          <div id="board" class="board" role="img" aria-label="12 乘 12 涂色棋盘"></div>
+        </div>
+
+        <div class="controls">
+          <button id="prevBtn" class="icon-button" type="button" aria-label="上一回合" title="上一回合">←</button>
+          <button id="playBtn" class="play-button" type="button" aria-label="播放回放">播放</button>
+          <button id="nextBtn" class="icon-button" type="button" aria-label="下一回合" title="下一回合">→</button>
+          <input id="timeline" class="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="回放时间轴">
+          <select id="speedSelect" class="speed-select" aria-label="播放速度">
+            <option value="900">0.6×</option>
+            <option value="520" selected>1×</option>
+            <option value="260">2×</option>
+          </select>
+        </div>
+
+        <div id="resultCard" class="result" hidden>
+          <div class="result-top">
+            <span id="resultEyebrow">FINAL</span>
+            <a href="RULES.md">结算规则 →</a>
+          </div>
+          <h4 id="resultTitle">终局</h4>
+          <p id="resultCopy"></p>
+          <p><strong id="resultScores"></strong></p>
+        </div>
+      </section>
+
+      <aside class="panel log-panel" aria-label="回合日志">
+        <div class="panel-heading">
+          <h3>回合记录</h3>
+          <span id="logCount">0</span>
+        </div>
+        <div id="log" class="log" aria-live="polite"></div>
+        <p class="side-note">点击任意回合跳转。动作按 A / B 顺序显示；<span class="log-capture">+n</span> 表示包围翻转获得的格数。</p>
+      </aside>
+    </section>
+
+    <footer class="site-footer">
+      <p>涂色 TUSE · 2V2 后续 · 规则版本 1.0<br>静态页地址：<a href="https://blackjack513.github.io/color/">blackjack513.github.io/color</a></p>
+      <p>回放与页面均为纯静态资源，可直接托管在 GitHub Pages。<br>实时对局与自定义 AI 见 <a href="https://github.com/BlackJack513/color">项目仓库</a>。</p>
+    </footer>
+  </main>
+
+  <noscript>
+    <div class="error-card" style="margin: 24px;">观战席需要 JavaScript 来播放回放。请启用 JavaScript 后刷新页面。</div>
+  </noscript>
+  <script src="spectator.js"></script>
+</body>
+</html>

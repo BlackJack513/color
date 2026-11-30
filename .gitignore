@@ -1,0 +1,17 @@
+# Local browser/verification artifacts
+.chrome-profile/
+.edge-profile/
+.ui-dom.html
+.ui-edge-dom.html
+.chrome-stderr.txt
+.edge-stderr.txt
+.viewer-smoke.mjs
+
+# Runtime output
+*.log
+replays/
+node_modules/
+
+# OS metadata
+.DS_Store
+Thumbs.db

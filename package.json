@@ -1,0 +1,18 @@
+{
+  "name": "tu-se",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "涂色 (Tu Se) — 1v1 AI arena with a sandbox, referee, engine and practice bots",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/run-tests.mjs && node tests/run-integration.mjs",
+    "test:engine": "node tests/run-tests.mjs",
+    "test:integration": "node tests/run-integration.mjs",
+    "demo": "node tools/demo.mjs",
+    "make:static": "node tools/make-static-demos.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
